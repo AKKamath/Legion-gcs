@@ -789,7 +789,8 @@ void UnifiedCache::FeatCacheLookup(int32_t* sampled_ids, int32_t* cache_index,
         // gcs_merge_cap_/gcs_threads_ are the two knobs that trade off
         // against each other, and the switch instantiates only the one
         // RowsPerStep actually selected.
-        const int GCS_LOOKUP_BLOCKS = 32;
+        // LEGION_GCS_BLOCKS: blocks for the lookup kernel (default 32).
+        static const int GCS_LOOKUP_BLOCKS = [] { const char *b = std::getenv("LEGION_GCS_BLOCKS"); return b ? std::atoi(b) : 32; }();
         dim3 block_num(GCS_LOOKUP_BLOCKS, 1);
         dim3 thread_num(gcs_threads_, 1);
         if (gcs_nobatch_) {
