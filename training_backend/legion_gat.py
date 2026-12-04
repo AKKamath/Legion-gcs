@@ -139,11 +139,12 @@ def worker_process(rank, world_size, args):
     setup(rank, world_size)
     cuda_device = torch.device("cuda:{}".format(device_id))
     torch.cuda.set_device(cuda_device)
+    # Wait until the sampling server has exported its IPC handles (it creates server_ready next to meta_config).
+    ready = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "server_ready")
+    while not os.path.exists(ready):
+        time.sleep(0.5)
     ipc_service.initialize()
     train_steps, valid_steps, test_steps = ipc_service.get_steps()
-    batch_size = (args.train_batch_size)
-    hop1 = (args.nbrs_num)[0]
-    hop2 = (args.nbrs_num)[1]
 
     feat_len = args.features_num
 
@@ -168,6 +169,7 @@ def worker_process(rank, world_size, args):
     for epoch in range(epoch_num):
         forward = 0
         start = time.time()
+        start_mono = time.monotonic()
         epoch_time = 0
         for iter in range(train_steps):
             train_loss = train_one_step(model, optimizer, loss_fcn, cuda_device, feat_len, iter, device_id)    
@@ -184,7 +186,9 @@ def worker_process(rank, world_size, args):
                 valid_one_step(model, metric, cuda_device, feat_len)
             acc_val = metric.compute()
         if device_id == 0:
-            print("Epoch:{}, Cost:{} s, Val Acc: {}".format(epoch, epoch_time, acc_val))
+            # Wall (for nvidia-smi dmon) and monotonic ms (for the copy benchmarks' timestamps).
+            print("Epoch:{}, Cost:{} s, Val Acc: {}, Wall: {:.3f} {:.3f}, Mono_ms: {:.0f} {:.0f}".format(
+                epoch, epoch_time, acc_val, start, time.time(), start_mono * 1000, time.monotonic() * 1000))
 
     
     model.eval()
@@ -222,6 +226,6 @@ if __name__ == "__main__":
     argparser.add_argument('--gpu_number', type=int, default=2)
     args = argparser.parse_args()
 
-    world_size = args.gpu_num
+    world_size = args.gpu_number
 
     run_distribute(worker_process, world_size, args)

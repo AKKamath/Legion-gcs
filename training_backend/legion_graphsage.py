@@ -69,9 +69,17 @@ def create_dgl_block(src, dst, num_src_nodes, num_dst_nodes):
 
     return g
 
+# --float16: the dataset stores fp16 features and the sampling server moves them as float32 pairs (features_num = half
+# the fp16 width, as in Legion-IBP); reinterpret them here and upcast for the fp32 model.
+FLOAT16 = False
+
+def as_input(features):
+    return features.view(torch.float16).float() if FLOAT16 else features
+
 def train_one_step(model, optimizer, loss_fcn, device, feat_len, iter, device_id):
 
     ids, features, labels, block1_agg_src, block1_agg_dst, block2_agg_src, block2_agg_dst = ipc_service.get_next(feat_len)
+    features = as_input(features)
     block1_src_num, block1_dst_num, block2_src_num, block2_dst_num = ipc_service.get_block_size()
 
     blocks = []
@@ -93,6 +101,7 @@ def train_one_step(model, optimizer, loss_fcn, device, feat_len, iter, device_id
 def valid_one_step(model, metric, device, feat_len):
 
     ids, features, labels, block1_agg_src, block1_agg_dst, block2_agg_src, block2_agg_dst = ipc_service.get_next(feat_len)
+    features = as_input(features)
     block1_src_num, block1_dst_num, block2_src_num, block2_dst_num = ipc_service.get_block_size()
     blocks = []
     blocks.append(create_dgl_block(block1_agg_src, block1_agg_dst, block1_src_num, block1_dst_num))
@@ -107,6 +116,7 @@ def valid_one_step(model, metric, device, feat_len):
 def test_one_step(model, metric, device, feat_len):
 
     ids, features, labels, block1_agg_src, block1_agg_dst, block2_agg_src, block2_agg_dst = ipc_service.get_next(feat_len)
+    features = as_input(features)
     block1_src_num, block1_dst_num, block2_src_num, block2_dst_num = ipc_service.get_block_size()
     blocks = []
     blocks.append(create_dgl_block(block1_agg_src, block1_agg_dst, block1_src_num, block1_dst_num))
@@ -124,12 +134,18 @@ def worker_process(rank, world_size, args):
     setup(rank, world_size)
     cuda_device = torch.device("cuda:{}".format(device_id))
     torch.cuda.set_device(cuda_device)
+    # Wait until the sampling server has exported its IPC handles (it creates server_ready next to meta_config).
+    ready = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "server_ready")
+    while not os.path.exists(ready):
+        time.sleep(0.5)
     ipc_service.initialize()
     train_steps, valid_steps, test_steps = ipc_service.get_steps()
 
     feat_len = args.features_num
 
-    model = SAGE(in_feats=args.features_num,
+    global FLOAT16
+    FLOAT16 = args.float16
+    model = SAGE(in_feats=args.features_num * (2 if args.float16 else 1),
                         n_hidden=args.hidden_dim,
                         n_classes=args.class_num,
                         n_layers=args.hops_num,
@@ -203,6 +219,7 @@ if __name__ == "__main__":
     argparser.add_argument('--learning_rate', type=float, default=0.003)
     argparser.add_argument('--epoch', type=int, default=2)
     argparser.add_argument('--gpu_number', type=int, default=2)
+    argparser.add_argument('--float16', action='store_true', help='features are fp16 pairs packed in float32')
     args = argparser.parse_args()
 
     world_size = args.gpu_number

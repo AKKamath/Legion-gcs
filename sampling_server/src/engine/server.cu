@@ -14,6 +14,7 @@
 #include <functional>
 #include <chrono>
 #include <cstdlib>
+#include <fstream>
 
 #include "client_sync.h"
 
@@ -127,6 +128,8 @@ public:
         std::cout<<"Preprocessing cost: "<<t<<" s\n";
 
         std::cout<<"System is ready for serving\n";
+        // Every IPC handle is exported now; the trainer waits for this file (next to meta_config) before reading them.
+        std::ofstream("./server_ready").close();
     }
 
     void Run() {

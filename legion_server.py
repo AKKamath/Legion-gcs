@@ -54,6 +54,15 @@ def Run(args):
         train_set_num = 1207179
         valid_set_num = 125265
         test_set_num = 214338
+    elif args.dataset_name == "mag240m":
+        # MAG240M paper-cites-paper, fp16 features: 768 fp16 = 384 float32 per row
+        path = args.dataset_path + "/mag240m/"
+        vertices_num = 121751666
+        edges_num = 1297748926
+        features_dim = 384
+        train_set_num = 1112392
+        valid_set_num = 138949
+        test_set_num = 138949
     elif args.dataset_name == "com-friendster":
         path = args.dataset_path + "/com-friendster/"
         vertices_num = 65608366
@@ -91,6 +100,9 @@ def Run(args):
         exit
 
 
+    # The sampling server creates server_ready once its IPC handles are exported; the trainer waits for it.
+    if os.path.exists("server_ready"):
+        os.remove("server_ready")
     with open("meta_config","w") as file:
         file.write("{} {} {} {} {} {} {} {} {} {}".format(path, args.train_batch_size, vertices_num, edges_num, features_dim, train_set_num, valid_set_num, test_set_num, args.cache_memory, args.epoch))
 
