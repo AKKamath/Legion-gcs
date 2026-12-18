@@ -12,7 +12,7 @@ PYTHON_DIR := $(ROOT)/python
 SRC_DIR = $(ROOT)/src
 
 # GPUCopyServerClient's client headers
-GCS_SRC_DIR := $(ROOT)/../../src
+GCS_SRC_DIR ?= $(ROOT)/../../../src
 
 
 clean:
