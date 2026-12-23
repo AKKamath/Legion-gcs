@@ -13,6 +13,8 @@ SRC_DIR = $(ROOT)/src
 
 # GPUCopyServerClient's client headers
 GCS_SRC_DIR ?= $(ROOT)/../../../src
+# CUDA runtime to link
+CUDA_LIB_DIR ?= /usr/local/cuda/lib64
 
 
 clean:
@@ -47,7 +49,7 @@ bin: core
 	@mkdir -p $(BIN_DIR)
 	@echo $(CORE_H)
 	$(NVCXX) $(NVCXXFLAGS) \
-		-L /usr/local/cuda/lib64 -L $(BUILD_DIR)/lib \
+		-L $(CUDA_LIB_DIR) -L $(BUILD_DIR)/lib \
 		$(CORE_OBJ) \
 		-lcudart -lcuda -lpthread \
 		-o $(BIN_DIR)/sampling_server -lrt
@@ -61,7 +63,7 @@ shared: core
 	@mkdir -p $(BIN_DIR)
 	@echo $(CORE_H)
 	$(NVCXX) $(NVCXXFLAGS) -shared \
-		-L /usr/local/cuda/lib64 \
+		-L $(CUDA_LIB_DIR) \
 		$(CORE_OBJ) \
 		-lcudart -lcuda -lpthread\
 		-o $(LIB_DIR)/libserver.so -lrt
